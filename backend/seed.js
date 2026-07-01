@@ -10,8 +10,7 @@ const Page = require('./models/Page');
 
 dotenv.config();
 
-// Override back to SRV format now that DNS is set to Google
-const MONGO_URI = 'mongodb+srv://aditya_I:GrepDoc%40Adi@cluster0.cfajtrx.mongodb.net/grepdoc?retryWrites=true&w=majority';
+const MONGO_URI = process.env.MONGODB_URI;
 
 async function seed() {
   try {
