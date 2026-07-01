@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
+const { execSync } = require('child_process');
 const pdfParse = require('pdf-parse');
-const pdfPoppler = require('pdf-poppler');
 const Tesseract = require('tesseract.js');
 const sharp = require('sharp');
 const { OpenAI } = require('openai');
@@ -102,15 +102,14 @@ async function processPdf(manualId, filePath, filename) {
     }
     const data = await pdfParse(dataBuffer, { pagerender: render_page });
     
-    // Rasterize pages (convert to images) using pdf-poppler
+    // Rasterize pages (convert to images) using pdftoppm (from poppler-utils)
     console.log(`Converting PDF to images for manual ${manualId}...`);
-    let opts = {
-      format: 'png',
-      out_dir: process.env.FILE_STORAGE_PATH || './uploads',
-      out_prefix: path.basename(filePath, path.extname(filePath)),
-      page: null
-    };
-    await pdfPoppler.convert(filePath, opts);
+    const outDir = process.env.FILE_STORAGE_PATH || './uploads';
+    const outPrefix = path.basename(filePath, path.extname(filePath));
+    execSync(`pdftoppm -png "${filePath}" "${path.join(outDir, outPrefix)}"`, {
+      stdio: 'ignore',
+      timeout: 120000
+    });
     
     const pageDataList = [];
 
@@ -121,15 +120,9 @@ async function processPdf(manualId, filePath, filename) {
       let extractionMethod = 'text_layer';
       let ocrConfidence = null;
 
-      // Calculate path to generated image from pdf-poppler (usually ends with -1, -2, etc. or -01 depending on digits)
-      const zeroPaddedPageNum = String(pageNum).padStart(data.numpages.toString().length, '0');
-      const expectedImageName = `${opts.out_prefix}-${zeroPaddedPageNum}.png`;
-      let imagePath = path.join(opts.out_dir, expectedImageName);
-      
-      // Fallback in case pdf-poppler doesn't zero pad
-      if (!fs.existsSync(imagePath)) {
-          imagePath = path.join(opts.out_dir, `${opts.out_prefix}-${pageNum}.png`);
-      }
+      // pdftoppm outputs -1.png, -2.png, etc.
+      const expectedImageName = `${outPrefix}-${pageNum}.png`;
+      let imagePath = path.join(outDir, expectedImageName);
       
       let imgBuffer;
       if (fs.existsSync(imagePath)) {
